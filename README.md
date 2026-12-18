@@ -1,2 +1,40 @@
-# EDEN-LODGE
-New Eden Lodge MIS
+# New Eden Lodge - Lodge management app
+
+A simple Kinyarwanda app for New Eden Lodge (Nyamagabe, Rwanda), built with Python and Streamlit.
+
+**What it does**
+- Records each guest: name, room, nights, unit price (FRW) and total price
+- Shows daily, weekly and monthly revenue with a chart (owner only)
+- Welcome and goodbye messages in Kinyarwanda, sendable through WhatsApp
+- Daily, weekly and monthly cleaning schedule for rooms and surroundings, with eco-friendly tips
+- Owner PIN and staff PIN. Staff can record guests; only the owner sees revenue and can delete entries
+- Rooms: 5,000 / 7,000 / 10,000 FRW (change them in `ROOMS` in `app.py`)
+
+## 1. Try it on a computer (demo mode)
+```
+pip install -r requirements.txt
+streamlit run app.py
+```
+Demo PINs: owner `1234`, staff `0000`. Data is saved in a local file only.
+
+## 2. Save records in Google Sheets (needed for real use)
+Streamlit's free hosting erases local files, so records must live in Google Sheets.
+1. Create a Google Sheet named "New Eden Lodge". Copy its ID from the address bar (the text between `/d/` and `/edit`).
+2. In Google Cloud Console, create a project, enable **Google Sheets API**, create a **Service Account** and download its JSON key.
+3. Open your Sheet, click Share, and add the service account's `client_email` as **Editor**.
+4. Copy `.streamlit/secrets.toml.example`, fill it in with your PINs, Sheet ID and the JSON key values.
+
+The app creates the "Abashyitsi" tab and its headings by itself.
+
+## 3. Put it on GitHub and host it
+1. Create an empty GitHub repository.
+2. Upload these files (never upload `secrets.toml`; `.gitignore` already blocks it).
+3. Go to share.streamlit.io, sign in with GitHub, choose the repository and `app.py`, and click Deploy.
+4. In the app's Settings > Secrets, paste the filled-in secrets from step 2.
+
+## 4. Install on an Android phone
+Open the app link in Chrome, tap the menu (three dots), then **Add to Home screen**.
+
+## Notes
+- Kinyarwanda text was drafted by an AI. Please ask a fluent speaker to check the wording before guests see it.
+- Revenue is counted on the date entered for each guest (today by default).
