@@ -7,7 +7,7 @@ A simple Kinyarwanda app for New Eden Lodge (Nyamagabe, Rwanda), built with Pyth
 - Shows daily, weekly and monthly revenue with a chart (owner only)
 - Welcome and goodbye messages in Kinyarwanda, sendable through WhatsApp
 - Daily, weekly and monthly cleaning schedule for rooms and surroundings, with eco-friendly tips
-- Owner PIN and staff PIN. Staff can record guests; only the owner sees revenue and can delete entries
+- Owner (admin) login from Secrets; each staff member has their own username and password, created by the owner in the **Abakozi** tab (passwords are stored hashed in the Google Sheet tab "Abakozi"). Staff can record guests and change their own password; only the owner sees revenue, manages staff and deletes entries
 - Rooms: 5,000 / 7,000 / 10,000 FRW (change them in `ROOMS` in `app.py`)
 
 ## 1. Try it on a computer (demo mode)
@@ -15,14 +15,14 @@ A simple Kinyarwanda app for New Eden Lodge (Nyamagabe, Rwanda), built with Pyth
 pip install -r requirements.txt
 streamlit run app.py
 ```
-Demo PINs: owner `1234`, staff `0000`. Data is saved in a local file only.
+Demo login: username `admin`, password `admin123`. Data is saved in a local file only.
 
 ## 2. Save records in Google Sheets (needed for real use)
 Streamlit's free hosting erases local files, so records must live in Google Sheets.
 1. Create a Google Sheet named "New Eden Lodge". Copy its ID from the address bar (the text between `/d/` and `/edit`).
 2. In Google Cloud Console, create a project, enable **Google Sheets API**, create a **Service Account** and download its JSON key.
 3. Open your Sheet, click Share, and add the service account's `client_email` as **Editor**.
-4. Copy `.streamlit/secrets.toml.example`, fill it in with your PINs, Sheet ID and the JSON key values.
+4. Copy `.streamlit/secrets.toml.example`, fill it in with your owner username and password, Sheet ID and the JSON key values.
 
 The app creates the "Abashyitsi" tab and its headings by itself.
 

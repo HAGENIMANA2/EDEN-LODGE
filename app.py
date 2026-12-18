@@ -1,7 +1,10 @@
 """New Eden Lodge - Porogaramu yo gucunga icumbi (Streamlit, Ikinyarwanda)."""
+import hashlib
 import hmac
 import os
 import re
+import secrets as pysecrets
+import time
 from datetime import date, datetime, timedelta
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
@@ -15,6 +18,10 @@ COLUMNS = ["Itariki", "Izina", "Icyumba", "Ijoro", "Igiciro ku ijoro", "Igiciro 
 ROOMS = {"Icyumba gisanzwe": 5000, "Icyumba cyiza": 7000, "Icyumba cy'umuryango": 10000}
 LODGE_PHONE = "+250 788 499 611"
 LOCAL_FILE = "data_demo.csv"
+USERS_FILE = "users_demo.csv"
+U_NAME, U_HASH, U_ON, U_DATE = "Izina ryo kwinjira", "Ijambo ry'ibanga (rihishwe)", "Rikora", "Ryaremwe"
+USER_COLS = [U_NAME, U_HASH, U_ON, U_DATE]
+USER_RE = re.compile(r"^[a-z0-9._-]{3,20}$")
 DAYS = ["Kuwa mbere", "Kuwa kabiri", "Kuwa gatatu", "Kuwa kane", "Kuwa gatanu", "Kuwa gatandatu", "Ku cyumweru"]
 
 st.markdown(
@@ -57,7 +64,7 @@ USE_SHEETS = secret("gcp_service_account") is not None and secret("sheet_id") is
 
 
 @st.cache_resource
-def get_ws():
+def get_ws(name, cols):
     import gspread
     from google.oauth2.service_account import Credentials
 
@@ -67,17 +74,21 @@ def get_ws():
     )
     sh = gspread.authorize(creds).open_by_key(st.secrets["sheet_id"])
     try:
-        ws = sh.worksheet("Abashyitsi")
+        ws = sh.worksheet(name)
     except gspread.WorksheetNotFound:
-        ws = sh.add_worksheet("Abashyitsi", rows=2000, cols=len(COLUMNS))
+        ws = sh.add_worksheet(name, rows=2000, cols=len(cols))
     if not ws.row_values(1):
-        ws.append_row(COLUMNS)
+        ws.append_row(list(cols))
     return ws
+
+
+def guests_ws():
+    return get_ws("Abashyitsi", tuple(COLUMNS))
 
 
 def load():
     if USE_SHEETS:
-        df = pd.DataFrame(get_ws().get_all_records(), columns=COLUMNS)
+        df = pd.DataFrame(guests_ws().get_all_records(), columns=COLUMNS)
     elif os.path.exists(LOCAL_FILE):
         df = pd.read_csv(LOCAL_FILE)
     else:
@@ -91,7 +102,7 @@ def load():
 
 def add(row):
     if USE_SHEETS:
-        get_ws().append_row(row, value_input_option="RAW")
+        guests_ws().append_row(row, value_input_option="RAW")
     else:
         pd.DataFrame([row], columns=COLUMNS).to_csv(
             LOCAL_FILE, mode="a", header=not os.path.exists(LOCAL_FILE), index=False
@@ -100,37 +111,99 @@ def add(row):
 
 def delete(pos):
     if USE_SHEETS:
-        get_ws().delete_rows(pos + 2)
+        guests_ws().delete_rows(pos + 2)
     else:
         df = pd.read_csv(LOCAL_FILE)
         df.drop(index=pos).to_csv(LOCAL_FILE, index=False)
 
 
-# ---------- Kwinjira (PIN) ----------
-OWNER_PIN, STAFF_PIN = secret("owner_pin"), secret("staff_pin")
-DEMO = OWNER_PIN is None or STAFF_PIN is None
+def load_users():
+    if USE_SHEETS:
+        ws = get_ws("Abakozi", tuple(USER_COLS))
+        df = pd.DataFrame(ws.get_all_records(numericise_ignore=["all"]), columns=USER_COLS)
+    elif os.path.exists(USERS_FILE):
+        df = pd.read_csv(USERS_FILE, dtype=str)
+    else:
+        df = pd.DataFrame(columns=USER_COLS)
+    return df.fillna("").astype(str)
+
+
+def save_users(df):
+    if USE_SHEETS:
+        ws = get_ws("Abakozi", tuple(USER_COLS))
+        ws.clear()
+        ws.update(range_name="A1", values=[USER_COLS] + df.values.tolist(), value_input_option="RAW")
+    else:
+        df.to_csv(USERS_FILE, index=False)
+
+
+def eq(a, b):
+    return hmac.compare_digest(str(a).encode(), str(b).encode())
+
+
+def hash_pw(pw, salt=None):
+    salt = salt or os.urandom(16).hex()
+    digest = hashlib.pbkdf2_hmac("sha256", pw.encode(), bytes.fromhex(salt), 200_000).hex()
+    return f"{salt}${digest}"
+
+
+def check_pw(pw, stored):
+    try:
+        salt, digest = stored.split("$")
+        return eq(hash_pw(pw, salt).split("$")[1], digest)
+    except ValueError:
+        return False
+
+
+# ---------- Kwinjira (izina n'ijambo ry'ibanga) ----------
+OWNER_USER, OWNER_PASS = secret("owner_username"), secret("owner_password")
+DEMO = OWNER_USER is None or OWNER_PASS is None
+if DEMO and USE_SHEETS:
+    banner()
+    st.error(
+        "Nyiri icumbi ntarashyirwaho. Ongera 'owner_username' na 'owner_password' muri Secrets, "
+        "hanyuma utangire porogaramu bundi bushya."
+    )
+    st.stop()
 if DEMO:
-    OWNER_PIN, STAFF_PIN = "1234", "0000"
+    OWNER_USER, OWNER_PASS = "admin", "admin123"
+OWNER_USER, OWNER_PASS = str(OWNER_USER), str(OWNER_PASS)
+
+
+def authenticate(username, password):
+    u = username.strip().lower()
+    if eq(u, OWNER_USER.lower()) and eq(password, OWNER_PASS):
+        return "owner", OWNER_USER.lower()
+    df = load_users()
+    row = df[df[U_NAME] == u]
+    if not row.empty and row.iloc[0][U_ON] == "yego" and check_pw(password, row.iloc[0][U_HASH]):
+        return "staff", u
+    return None, None
+
 
 if "role" not in st.session_state:
     banner()
     st.subheader("Injira")
-    pin = st.text_input("Shyiramo umubare w'ibanga (PIN)", type="password", max_chars=12)
-    if st.button("Injira", type="primary", width="stretch"):
-        if hmac.compare_digest(pin, str(OWNER_PIN)):
-            st.session_state.role = "owner"
-            st.rerun()
-        elif hmac.compare_digest(pin, str(STAFF_PIN)):
-            st.session_state.role = "staff"
+    st.text_input("Izina ryo kwinjira", key="login_user")
+    st.text_input("Ijambo ry'ibanga", type="password", key="login_pw")
+    locked = st.session_state.get("fails", 0) >= 5
+    if locked:
+        st.error("Mwagerageje inshuro nyinshi. Ongera ufungure urupapuro nyuma y'akanya.")
+    if st.button("Injira", type="primary", width="stretch", disabled=locked):
+        role, user = authenticate(st.session_state.login_user, st.session_state.login_pw)
+        if role:
+            st.session_state.role, st.session_state.user = role, user
             st.rerun()
         else:
-            st.error("PIN siyo. Ongera ugerageze.")
+            st.session_state.fails = st.session_state.get("fails", 0) + 1
+            time.sleep(1)
+            st.error("Izina cyangwa ijambo ry'ibanga si byo. Ongera ugerageze.")
     if DEMO:
-        st.info("Uburyo bwo kugerageza: PIN ya nyiri icumbi ni 1234, iy'umukozi ni 0000.")
+        st.info("Uburyo bwo kugerageza: izina ni admin, ijambo ry'ibanga ni admin123.")
     st.stop()
 
 OWNER = st.session_state.role == "owner"
-ROLE_NAME = "Nyiri icumbi" if OWNER else "Umukozi"
+ROLE_NAME = st.session_state.user
 
 banner()
 if DEMO or not USE_SHEETS:
@@ -163,9 +236,73 @@ def save_guest():
     st.session_state.unit = ROOMS[st.session_state.room]
 
 
-labels = ["Andika", "Abashyitsi", "Ubutumwa", "Isuku"]
+PW_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
+
+
+def gen_pw():
+    st.session_state.new_pw = "".join(pysecrets.choice(PW_ALPHABET) for _ in range(8))
+
+
+def create_staff():
+    u, p = st.session_state.new_user.strip().lower(), st.session_state.new_pw
+    users = load_users()
+    if not USER_RE.match(u):
+        st.session_state.flash_staff = ("err", "Izina ryo kwinjira rigomba kuba inyuguti nto n'imibare (3 kugeza kuri 20).")
+    elif u == OWNER_USER.lower() or (users[U_NAME] == u).any():
+        st.session_state.flash_staff = ("err", "Iryo zina rirakoreshwa. Hitamo irindi.")
+    elif len(p) < 6:
+        st.session_state.flash_staff = ("err", "Ijambo ry'ibanga rigomba kuba nibura inyuguti 6.")
+    else:
+        new = pd.DataFrame([[u, hash_pw(p), "yego", today().isoformat()]], columns=USER_COLS)
+        save_users(pd.concat([users, new], ignore_index=True))
+        st.session_state.flash_staff = ("ok", f"Konti yafunguwe. Izina: {u} · Ijambo ry'ibanga: {p} (ribwire umukozi).")
+        st.session_state.new_user = ""
+        st.session_state.new_pw = ""
+
+
+def reset_pw():
+    who, p = st.session_state.manage_user, st.session_state.reset_pw
+    if len(p) < 6:
+        st.session_state.flash_staff = ("err", "Ijambo ry'ibanga rigomba kuba nibura inyuguti 6.")
+        return
+    users = load_users()
+    users.loc[users[U_NAME] == who, U_HASH] = hash_pw(p)
+    save_users(users)
+    st.session_state.flash_staff = ("ok", f"Ijambo ry'ibanga rishya rya {who}: {p} (ribwire umukozi).")
+    st.session_state.reset_pw = ""
+
+
+def toggle_user():
+    who = st.session_state.manage_user
+    users = load_users()
+    mask = users[U_NAME] == who
+    on = users.loc[mask, U_ON].iloc[0] == "yego"
+    users.loc[mask, U_ON] = "oya" if on else "yego"
+    save_users(users)
+    st.session_state.flash_staff = ("ok", f"Konti ya {who} {'yahagaritswe' if on else 'yongeye gukora'}.")
+
+
+def change_own_pw():
+    me = st.session_state.user
+    users = load_users()
+    mask = users[U_NAME] == me
+    if mask.any() and check_pw(st.session_state.cur_pw, users.loc[mask, U_HASH].iloc[0]):
+        if len(st.session_state.my_pw) < 6:
+            st.session_state.flash_me = ("err", "Ijambo ry'ibanga rishya rigomba kuba nibura inyuguti 6.")
+        elif st.session_state.my_pw != st.session_state.my_pw2:
+            st.session_state.flash_me = ("err", "Amagambo y'ibanga mashya ntahuye.")
+        else:
+            users.loc[mask, U_HASH] = hash_pw(st.session_state.my_pw)
+            save_users(users)
+            st.session_state.flash_me = ("ok", "Ijambo ry'ibanga ryahinduwe.")
+            st.session_state.cur_pw = st.session_state.my_pw = st.session_state.my_pw2 = ""
+    else:
+        st.session_state.flash_me = ("err", "Ijambo ry'ibanga risanzweho si ryo.")
+
+
+labels = ["Andika", "Abashyitsi", "Ubutumwa", "Isuku", "Konti"]
 if OWNER:
-    labels = ["Andika", "Amafaranga", "Abashyitsi", "Ubutumwa", "Isuku", "Gukosora"]
+    labels = ["Andika", "Amafaranga", "Abashyitsi", "Ubutumwa", "Isuku", "Abakozi", "Gukosora"]
 tabs = dict(zip(labels, st.tabs(labels)))
 
 # ---------- Andika umushyitsi ----------
@@ -305,6 +442,42 @@ with tabs["Isuku"]:
         "Tandukanya imyanda ibora n'itabora · Bwira abashyitsi gukoresha amatawo inshuro nyinshi.</div>",
         unsafe_allow_html=True,
     )
+
+# ---------- Abakozi (nyiri icumbi gusa) ----------
+if OWNER:
+    with tabs["Abakozi"]:
+        st.subheader("Konti z'abakozi")
+        flash = st.session_state.pop("flash_staff", None)
+        if flash:
+            (st.success if flash[0] == "ok" else st.error)(flash[1])
+        st.markdown("**Fungura konti nshya**")
+        st.text_input("Izina ryo kwinjira (inyuguti nto n'imibare)", key="new_user")
+        st.text_input("Ijambo ry'ibanga (nibura inyuguti 6)", key="new_pw")
+        c1, c2 = st.columns(2)
+        c1.button("Tegura ijambo ry'ibanga", on_click=gen_pw, width="stretch")
+        c2.button("Fungura konti", type="primary", on_click=create_staff, width="stretch")
+        users = load_users()
+        if not users.empty:
+            st.markdown("**Abakozi bariho**")
+            st.dataframe(users[[U_NAME, U_ON, U_DATE]], hide_index=True, width="stretch")
+            who = st.selectbox("Hitamo umukozi", users[U_NAME].tolist(), key="manage_user")
+            st.text_input("Ijambo ry'ibanga rishya", key="reset_pw")
+            st.button("Hindura ijambo ry'ibanga", on_click=reset_pw, width="stretch")
+            is_on = users.loc[users[U_NAME] == who, U_ON].iloc[0] == "yego"
+            st.button("Hagarika konti" if is_on else "Subiza konti", on_click=toggle_user, width="stretch")
+
+# ---------- Konti yanjye (abakozi) ----------
+if not OWNER:
+    with tabs["Konti"]:
+        st.subheader("Konti yanjye")
+        st.write(f"Winjiye nka: **{st.session_state.user}**")
+        flash = st.session_state.pop("flash_me", None)
+        if flash:
+            (st.success if flash[0] == "ok" else st.error)(flash[1])
+        st.text_input("Ijambo ry'ibanga risanzweho", type="password", key="cur_pw")
+        st.text_input("Ijambo ry'ibanga rishya", type="password", key="my_pw")
+        st.text_input("Subiramo ijambo ry'ibanga rishya", type="password", key="my_pw2")
+        st.button("Hindura ijambo ry'ibanga", type="primary", on_click=change_own_pw, width="stretch")
 
 # ---------- Gukosora (nyiri icumbi gusa) ----------
 if OWNER:
