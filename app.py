@@ -5,14 +5,19 @@ import os
 import re
 import secrets as pysecrets
 import time
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 import pandas as pd
 import streamlit as st
 
-st.set_page_config(page_title="New Eden Lodge", page_icon="🌿", layout="centered")
+st.set_page_config(
+    page_title="New Eden Lodge",
+    page_icon="🌿",
+    layout="centered",
+    initial_sidebar_state="collapsed",
+)
 
 COLUMNS = ["Itariki", "Izina", "Icyumba", "Ijoro", "Igiciro ku ijoro", "Igiciro cyose", "Uwabyanditse"]
 ROOMS = {"Icyumba gisanzwe": 5000, "Icyumba cyiza": 7000, "Icyumba cy'umuryango": 10000}
@@ -23,25 +28,65 @@ U_NAME, U_HASH, U_ON, U_DATE = "Izina ryo kwinjira", "Ijambo ry'ibanga (rihishwe
 USER_COLS = [U_NAME, U_HASH, U_ON, U_DATE]
 USER_RE = re.compile(r"^[a-z0-9._-]{3,20}$")
 DAYS = ["Kuwa mbere", "Kuwa kabiri", "Kuwa gatatu", "Kuwa kane", "Kuwa gatanu", "Kuwa gatandatu", "Ku cyumweru"]
+MONTHS = ["Mutarama", "Gashyantare", "Werurwe", "Mata", "Gicurasi", "Kamena",
+          "Nyakanga", "Kanama", "Nzeri", "Ukwakira", "Ugushyingo", "Ukuboza"]
 
 st.markdown(
     """<style>
-.banner{background:linear-gradient(135deg,#1F5E2B,#4C9A5B);color:#fff;padding:18px 20px;border-radius:14px;margin-bottom:14px}
-.banner h1{margin:0;font-size:1.6rem;color:#fff;padding:0}
-.banner p{margin:2px 0 0;opacity:.95}
-.stButton>button,.stLinkButton>a{border-radius:10px;min-height:48px;font-weight:600}
-div[data-testid="stMetric"]{background:#fff;border:1px solid #D5E5D0;border-radius:12px;padding:10px 14px}
-.eco{background:#fff;border-left:5px solid #2E7D32;border-radius:8px;padding:10px 14px;margin:8px 0}
+#MainMenu, footer, [data-testid="stMainMenu"] {visibility: hidden;}
+.block-container {padding-top: 1.1rem; padding-bottom: 3rem; max-width: 640px;}
+input, textarea {font-size: 16px !important;}
+.banner {background: linear-gradient(135deg, #1B5E20, #4C9A5B); color: #fff; padding: 18px 20px;
+         border-radius: 18px; margin-bottom: 14px; box-shadow: 0 4px 14px rgba(27,94,32,.25);}
+.banner h1 {margin: 0; font-size: 1.55rem; color: #fff; padding: 0;}
+.banner p {margin: 3px 0 0; opacity: .95; font-size: .95rem;}
+.banner .hi {margin-top: 10px; font-size: 1.05rem; font-weight: 600;}
+.stats {display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 6px 0 14px;}
+.stat {background: #fff; border: 1px solid #D5E5D0; border-left: 5px solid #2E7D32; border-radius: 12px; padding: 10px 14px;}
+.stat-l {font-size: .8rem; color: #4A5D4A;}
+.stat-v {font-size: 1.3rem; font-weight: 700; color: #1B5E20;}
+.preview {background: #fff; border: 1px dashed #4C9A5B; border-radius: 14px; padding: 12px 16px; margin: 8px 0 12px;}
+.preview b {color: #1B5E20; font-size: 1.15rem;}
+.eco {background: #fff; border-left: 5px solid #2E7D32; border-radius: 10px; padding: 10px 14px; margin: 8px 0;}
+.stButton > button, .stLinkButton > a, .stDownloadButton > button {border-radius: 12px; min-height: 50px; font-weight: 600;}
+.st-key-tiles [data-testid="stHorizontalBlock"] {flex-direction: row !important; flex-wrap: nowrap !important; gap: 12px;}
+.st-key-tiles [data-testid="stColumn"], .st-key-tiles [data-testid="column"] {min-width: 0 !important; flex: 1 1 0 !important; width: auto !important;}
+.st-key-tiles button {min-height: 100px; border-radius: 18px; background: #fff; border: 1px solid #CFE2C8;
+         box-shadow: 0 2px 6px rgba(0,0,0,.06); flex-direction: column; gap: 4px;}
+.st-key-tiles button:hover {border-color: #2E7D32; background: #F1F8EE;}
+.st-key-tiles button p {font-size: .98rem; font-weight: 600; text-align: center;}
 </style>""",
     unsafe_allow_html=True,
 )
 
 
-def banner():
+# ---------- Ibikoresho rusange ----------
+def today():
+    return datetime.now(ZoneInfo("Africa/Kigali")).date()
+
+
+def date_kin(d):
+    return f"{DAYS[d.weekday()]}, {d.day} {MONTHS[d.month - 1]} {d.year}"
+
+
+def fmt(n):
+    return f"{int(n):,}".replace(",", " ") + " FRW"
+
+
+def banner(greeting=None):
+    hi = f'<div class="hi">{greeting}</div>' if greeting else ""
     st.markdown(
-        '<div class="banner"><h1>🌿 New Eden Lodge</h1><p>Nyamagabe · Icumbi ryita ku bidukikije</p></div>',
+        f'<div class="banner"><h1>🌿 New Eden Lodge</h1><p>Nyamagabe · Icumbi ryita ku bidukikije</p>{hi}</div>',
         unsafe_allow_html=True,
     )
+
+
+def stat_cards(items):
+    cells = "".join(
+        f'<div class="stat"><div class="stat-l">{label}</div><div class="stat-v">{value}</div></div>'
+        for label, value in items
+    )
+    st.markdown(f'<div class="stats">{cells}</div>', unsafe_allow_html=True)
 
 
 def secret(key, default=None):
@@ -51,18 +96,8 @@ def secret(key, default=None):
         return default
 
 
-def fmt(n):
-    return f"{int(n):,}".replace(",", " ") + " FRW"
-
-
-def today():
-    return datetime.now(ZoneInfo("Africa/Kigali")).date()
-
-
 # ---------- Ububiko (Google Sheets cyangwa dosiye yo kugerageza) ----------
 USE_SHEETS = secret("gcp_service_account") is not None and secret("sheet_id") is not None
-
-
 PEM_BEGIN, PEM_END = "-----BEGIN PRIVATE KEY-----", "-----END PRIVATE KEY-----"
 
 
@@ -222,17 +257,18 @@ def authenticate(username, password):
 
 
 if "role" not in st.session_state:
-    banner()
+    banner("Murakaza neza")
     st.subheader("Injira")
-    st.text_input("Izina ryo kwinjira", key="login_user")
-    st.text_input("Ijambo ry'ibanga", type="password", key="login_pw")
+    st.text_input("Izina ryo kwinjira", key="login_user", icon=":material/person:")
+    st.text_input("Ijambo ry'ibanga", type="password", key="login_pw", icon=":material/lock:")
     locked = st.session_state.get("fails", 0) >= 5
     if locked:
         st.error("Mwagerageje inshuro nyinshi. Ongera ufungure urupapuro nyuma y'akanya.")
-    if st.button("Injira", type="primary", width="stretch", disabled=locked):
+    if st.button("Injira", type="primary", width="stretch", disabled=locked, icon=":material/login:"):
         role, user = authenticate(st.session_state.login_user, st.session_state.login_pw)
         if role:
             st.session_state.role, st.session_state.user = role, user
+            st.session_state.page = "home"
             st.rerun()
         else:
             st.session_state.fails = st.session_state.get("fails", 0) + 1
@@ -245,11 +281,31 @@ if "role" not in st.session_state:
 OWNER = st.session_state.role == "owner"
 ROLE_NAME = st.session_state.user
 
-banner()
-if DEMO or not USE_SHEETS:
-    st.warning("Uburyo bwo kugerageza: amakuru ntabikwa burundu. Reba README kugira ngo uhuze na Google Sheets.")
+# ---------- Kujya ku yindi paji ----------
+ALLOWED = ["Andika", "Abashyitsi", "Ubutumwa", "Isuku"] + (
+    ["Amafaranga", "Abakozi", "Gukosora"] if OWNER else ["Konti"]
+)
+PAGE = st.session_state.get("page", "home")
+if PAGE not in ALLOWED:
+    PAGE = "home"
 
-# ---------- Imyiteguro y'ifishi ----------
+
+def go(page):
+    st.session_state.page = page
+
+
+def head(title):
+    st.button("Subira ahabanza", icon=":material/arrow_back:", on_click=go, args=("home",), key=f"back_{PAGE}")
+    st.subheader(title)
+
+
+def show_flash(key):
+    flash = st.session_state.pop(key, None)
+    if flash:
+        (st.success if flash[0] == "ok" else st.error)(flash[1])
+
+
+# ---------- Imyiteguro y'ifishi n'ibikorwa ----------
 first_room = list(ROOMS)[0]
 st.session_state.setdefault("room", first_room)
 st.session_state.setdefault("unit", ROOMS[first_room])
@@ -274,6 +330,7 @@ def save_guest():
     st.session_state.name = ""
     st.session_state.nights = 1
     st.session_state.unit = ROOMS[st.session_state.room]
+    st.session_state.when = today()
 
 
 PW_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
@@ -340,74 +397,11 @@ def change_own_pw():
         st.session_state.flash_me = ("err", "Ijambo ry'ibanga risanzweho si ryo.")
 
 
-labels = ["Andika", "Abashyitsi", "Ubutumwa", "Isuku", "Konti"]
-if OWNER:
-    labels = ["Andika", "Amafaranga", "Abashyitsi", "Ubutumwa", "Isuku", "Abakozi", "Gukosora"]
-tabs = dict(zip(labels, st.tabs(labels)))
+def logout():
+    st.session_state.clear()
 
-# ---------- Andika umushyitsi ----------
-with tabs["Andika"]:
-    flash = st.session_state.pop("flash", None)
-    if flash:
-        (st.success if flash[0] == "ok" else st.error)(flash[1])
-    st.subheader("Andika umushyitsi mushya")
-    st.text_input("Izina ry'umushyitsi", key="name")
-    st.selectbox("Icyumba", list(ROOMS), key="room", on_change=on_room)
-    c1, c2 = st.columns(2)
-    c1.number_input("Ijoro ryaraye (umubare)", min_value=1, max_value=60, step=1, key="nights")
-    c2.number_input("Igiciro ku ijoro (FRW)", min_value=0, step=500, key="unit")
-    st.date_input("Itariki", key="when")
-    st.metric("Igiciro cyose", fmt(st.session_state.nights * st.session_state.unit))
-    st.button("Bika", type="primary", width="stretch", on_click=save_guest)
 
-df = load()
-
-# ---------- Amafaranga (nyiri icumbi gusa) ----------
-if OWNER:
-    with tabs["Amafaranga"]:
-        st.subheader("Amafaranga yinjiye")
-        d = st.date_input("Hitamo itariki", value=today(), key="rev_date")
-        if df.empty:
-            st.info("Nta mashyitsi aratangira kwandikwa.")
-        else:
-            wk_start = d - timedelta(days=d.weekday())
-            wk_end = wk_start + timedelta(days=6)
-            day_sum = df.loc[df["Itariki"] == d, "Igiciro cyose"].sum()
-            wk_sum = df.loc[(df["Itariki"] >= wk_start) & (df["Itariki"] <= wk_end), "Igiciro cyose"].sum()
-            mo_sum = df.loc[
-                df["Itariki"].apply(lambda x: x.year == d.year and x.month == d.month), "Igiciro cyose"
-            ].sum()
-            st.metric("Uwo munsi", fmt(day_sum))
-            st.metric("Icyumweru (kuva kuwa mbere)", fmt(wk_sum))
-            st.metric("Ukwezi", fmt(mo_sum))
-            view = st.radio("Reba", ["Iminsi 7", "Ukwezi kose"], horizontal=True)
-            start = d - timedelta(days=6) if view == "Iminsi 7" else d.replace(day=1)
-            end = d if view == "Iminsi 7" else (d.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
-            idx = pd.date_range(start, end).date
-            series = df.groupby("Itariki")["Igiciro cyose"].sum().reindex(idx, fill_value=0)
-            st.bar_chart(series, color="#2E7D32")
-            st.download_button(
-                "Kuramo amakuru yose (CSV)",
-                df.to_csv(index=False).encode("utf-8"),
-                file_name="new-eden-lodge.csv",
-                mime="text/csv",
-                width="stretch",
-            )
-
-# ---------- Abashyitsi ----------
-with tabs["Abashyitsi"]:
-    st.subheader("Abashyitsi baheruka kwandikwa")
-    if df.empty:
-        st.info("Nta mashyitsi aratangira kwandikwa.")
-    else:
-        recent = df.sort_values("Itariki", ascending=False, kind="stable").head(15)
-        st.dataframe(
-            recent[["Itariki", "Izina", "Icyumba", "Ijoro", "Igiciro cyose"]],
-            width="stretch",
-            hide_index=True,
-        )
-
-# ---------- Ubutumwa ----------
+# ---------- Ibikubiyemo by'ubutumwa n'isuku ----------
 WELCOME = (
     "Muraho neza {izina}! Tubahaye ikaze muri New Eden Lodge i Nyamagabe. "
     "Twishimiye kubakira mu icumbi ryacu ryita ku bidukikije. Mwumve nk'abari iwanyu. "
@@ -418,23 +412,6 @@ GOODBYE = (
     "Mugire urugendo rwiza. Niba mwakunze uko mwakiriwe, mudusigire igitekerezo kuri Google, "
     "maze muzagaruke vuba. Murakoze!"
 )
-with tabs["Ubutumwa"]:
-    st.subheader("Ubutumwa bwo kwakira no gusezera")
-    gname = st.text_input("Izina ry'umushyitsi", key="msg_name")
-    gphone = st.text_input("Telefoni ya WhatsApp (si ngombwa)", key="msg_phone", placeholder="0788xxxxxx")
-    digits = re.sub(r"\D", "", gphone)
-    if digits.startswith("0") and len(digits) == 10:
-        digits = "250" + digits[1:]
-    who = gname.strip() or "mushyitsi wacu"
-    for title, tpl in [("Ubutumwa bwo kwakira", WELCOME), ("Ubutumwa bwo gusezera", GOODBYE)]:
-        text = tpl.format(izina=who, tel=LODGE_PHONE)
-        st.markdown(f"**{title}**")
-        st.code(text, language=None, wrap_lines=True)
-        st.link_button(
-            "Ohereza kuri WhatsApp", f"https://wa.me/{digits}?text={quote(text)}", width="stretch"
-        )
-
-# ---------- Isuku ----------
 ROOM_TASKS = [
     "Gufungura amadirishya no guhumeka icyumba",
     "Gufura uburiri no gusasa neza",
@@ -464,18 +441,176 @@ MONTH_TASKS = [
     "Gusuzuma udukoko no gukumira isazi n'imibu",
     "Kuvugurura ibimera n'indabo",
 ]
-with tabs["Isuku"]:
-    st.subheader("Gahunda y'isuku")
+
+# =====================================================================
+# AHABANZA (home)
+# =====================================================================
+if PAGE == "home":
+    banner(f"Muraho, {ROLE_NAME}")
+    st.caption(date_kin(today()))
+    if DEMO or not USE_SHEETS:
+        st.warning("Uburyo bwo kugerageza: amakuru ntabikwa burundu. Reba README kugira ngo uhuze na Google Sheets.")
+    df = load()
+    t = today()
+    if df.empty:
+        n_today, rev_today, rev_month = 0, 0, 0
+    else:
+        n_today = int((df["Itariki"] == t).sum())
+        rev_today = df.loc[df["Itariki"] == t, "Igiciro cyose"].sum()
+        rev_month = df.loc[df["Itariki"].apply(lambda x: x.year == t.year and x.month == t.month), "Igiciro cyose"].sum()
+    if OWNER:
+        stat_cards([("Uyu munsi", fmt(rev_today)), ("Abashyitsi uyu munsi", str(n_today)), ("Uku kwezi", fmt(rev_month))])
+    else:
+        stat_cards([("Abanditswe uyu munsi", str(n_today))])
+
+    tiles = [
+        ("Andika umushyitsi", "Andika", "add_circle"),
+        ("Abashyitsi", "Abashyitsi", "groups"),
+        ("Ubutumwa", "Ubutumwa", "chat"),
+        ("Isuku", "Isuku", "cleaning_services"),
+    ]
+    if OWNER:
+        tiles = [tiles[0], ("Amafaranga", "Amafaranga", "payments")] + tiles[1:] + [
+            ("Abakozi", "Abakozi", "manage_accounts"),
+            ("Gukosora", "Gukosora", "delete"),
+        ]
+    else:
+        tiles.append(("Konti yanjye", "Konti", "key"))
+    with st.container(key="tiles"):
+        for i in range(0, len(tiles), 2):
+            cols = st.columns(2)
+            for col, (label, page, icon) in zip(cols, tiles[i : i + 2]):
+                col.button(label, icon=f":material/{icon}:", key=f"tile_{page}", on_click=go, args=(page,), width="stretch")
+    st.divider()
+    st.button("Sohoka", icon=":material/logout:", on_click=logout, width="stretch")
+
+# =====================================================================
+# ANDIKA UMUSHYITSI
+# =====================================================================
+elif PAGE == "Andika":
+    head("Andika umushyitsi mushya")
+    show_flash("flash")
+    st.text_input("Izina ry'umushyitsi", key="name", placeholder="Urugero: Jean Mukamana", icon=":material/person:")
+    st.radio(
+        "Icyumba",
+        list(ROOMS),
+        key="room",
+        on_change=on_room,
+        format_func=lambda r: f"{r} · {fmt(ROOMS[r])}",
+    )
+    st.number_input("Ijoro ryaraye (umubare)", min_value=1, max_value=60, step=1, key="nights")
+    with st.expander("Hindura igiciro cyangwa itariki (si ngombwa)"):
+        st.number_input("Igiciro ku ijoro (FRW)", min_value=0, step=500, key="unit")
+        st.date_input("Itariki", key="when")
+    total = st.session_state.nights * st.session_state.unit
+    who = st.session_state.name.strip() or "—"
+    st.markdown(
+        f'<div class="preview">{who} · {st.session_state.room} · {st.session_state.nights} ijoro<br>'
+        f"Igiciro cyose: <b>{fmt(total)}</b></div>",
+        unsafe_allow_html=True,
+    )
+    st.button("Bika", type="primary", width="stretch", on_click=save_guest, icon=":material/check_circle:")
+
+# =====================================================================
+# AMAFARANGA (nyiri icumbi gusa)
+# =====================================================================
+elif PAGE == "Amafaranga":
+    head("Amafaranga yinjiye")
+    df = load()
+    d = st.date_input("Hitamo itariki", value=today(), key="rev_date")
+    if df.empty:
+        st.info("Nta mashyitsi aratangira kwandikwa.")
+    else:
+        wk_start = d - timedelta(days=d.weekday())
+        wk_end = wk_start + timedelta(days=6)
+        in_day = df["Itariki"] == d
+        in_week = (df["Itariki"] >= wk_start) & (df["Itariki"] <= wk_end)
+        in_month = df["Itariki"].apply(lambda x: x.year == d.year and x.month == d.month)
+        stat_cards([
+            ("Uwo munsi", fmt(df.loc[in_day, "Igiciro cyose"].sum())),
+            ("Icyumweru", fmt(df.loc[in_week, "Igiciro cyose"].sum())),
+            ("Ukwezi", fmt(df.loc[in_month, "Igiciro cyose"].sum())),
+        ])
+        view = st.segmented_control("Reba", ["Iminsi 7", "Ukwezi kose", "Ibyumba"], default="Iminsi 7", key="rev_view") or "Iminsi 7"
+        if view == "Ibyumba":
+            sub = df.loc[in_month]
+            if sub.empty:
+                st.info("Nta mashyitsi muri uku kwezi.")
+            else:
+                by_room = sub.groupby("Icyumba").agg(Abashyitsi=("Izina", "count"), Amafaranga=("Igiciro cyose", "sum")).reset_index()
+                by_room["Amafaranga"] = by_room["Amafaranga"].apply(fmt)
+                st.dataframe(by_room, hide_index=True, width="stretch")
+        else:
+            start = d - timedelta(days=6) if view == "Iminsi 7" else d.replace(day=1)
+            end = d if view == "Iminsi 7" else (d.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+            idx = pd.date_range(start, end).date
+            series = df.groupby("Itariki")["Igiciro cyose"].sum().reindex(idx, fill_value=0)
+            st.bar_chart(series, color="#2E7D32")
+        day_rows = df.loc[in_day]
+        if not day_rows.empty:
+            st.markdown(f"**Abashyitsi ba {date_kin(d)}**")
+            st.dataframe(day_rows[["Izina", "Icyumba", "Ijoro", "Igiciro cyose", "Uwabyanditse"]], hide_index=True, width="stretch")
+        st.download_button(
+            "Kuramo amakuru yose (CSV)",
+            df.to_csv(index=False).encode("utf-8"),
+            file_name="new-eden-lodge.csv",
+            mime="text/csv",
+            width="stretch",
+            icon=":material/download:",
+        )
+
+# =====================================================================
+# ABASHYITSI
+# =====================================================================
+elif PAGE == "Abashyitsi":
+    head("Abashyitsi")
+    df = load()
+    if df.empty:
+        st.info("Nta mashyitsi aratangira kwandikwa.")
+    else:
+        q = st.text_input("Shakisha izina", placeholder="Andika izina...", icon=":material/search:")
+        rows = df if not q.strip() else df[df["Izina"].str.contains(q.strip(), case=False, na=False)]
+        rows = rows.sort_values("Itariki", ascending=False, kind="stable").head(50)
+        if rows.empty:
+            st.info("Nta mushyitsi wabonetse.")
+        else:
+            show = rows[["Itariki", "Izina", "Icyumba", "Ijoro", "Igiciro cyose"]].copy()
+            show["Igiciro cyose"] = show["Igiciro cyose"].apply(fmt)
+            st.dataframe(show, hide_index=True, width="stretch")
+            st.caption(f"Hagaragajwe {len(rows)} baheruka.")
+
+# =====================================================================
+# UBUTUMWA
+# =====================================================================
+elif PAGE == "Ubutumwa":
+    head("Ubutumwa bwo kwakira no gusezera")
+    gname = st.text_input("Izina ry'umushyitsi", key="msg_name", icon=":material/person:")
+    gphone = st.text_input("Telefoni ya WhatsApp (si ngombwa)", key="msg_phone", placeholder="0788xxxxxx", icon=":material/call:")
+    digits = re.sub(r"\D", "", gphone)
+    if digits.startswith("0") and len(digits) == 10:
+        digits = "250" + digits[1:]
+    who = gname.strip() or "mushyitsi wacu"
+    for title, tpl in [("Ubutumwa bwo kwakira", WELCOME), ("Ubutumwa bwo gusezera", GOODBYE)]:
+        text = tpl.format(izina=who, tel=LODGE_PHONE)
+        st.markdown(f"**{title}**")
+        st.code(text, language=None, wrap_lines=True)
+        st.link_button("Ohereza kuri WhatsApp", f"https://wa.me/{digits}?text={quote(text)}", width="stretch", icon=":material/send:")
+
+# =====================================================================
+# ISUKU
+# =====================================================================
+elif PAGE == "Isuku":
+    head("Gahunda y'isuku")
     t = today()
     st.markdown(f'<div class="eco"><b>Uyu munsi: {DAYS[t.weekday()]}</b><br>{WEEK[DAYS[t.weekday()]]}</div>', unsafe_allow_html=True)
-    st.markdown("**Buri munsi: mu byumba**")
-    st.markdown("\n".join(f"- {x}" for x in ROOM_TASKS))
-    st.markdown("**Buri munsi: hanze n'aho ducumbitse**")
-    st.markdown("\n".join(f"- {x}" for x in OUT_TASKS))
-    st.markdown("**Buri cyumweru**")
-    st.table(pd.DataFrame({"Umunsi": list(WEEK), "Igikorwa": list(WEEK.values())}))
-    st.markdown("**Buri kwezi**")
-    st.markdown("\n".join(f"- {x}" for x in MONTH_TASKS))
+    with st.expander("Buri munsi: mu byumba", expanded=True):
+        st.markdown("\n".join(f"- {x}" for x in ROOM_TASKS))
+    with st.expander("Buri munsi: hanze n'aho ducumbitse"):
+        st.markdown("\n".join(f"- {x}" for x in OUT_TASKS))
+    with st.expander("Buri cyumweru"):
+        st.table(pd.DataFrame({"Umunsi": list(WEEK), "Igikorwa": list(WEEK.values())}))
+    with st.expander("Buri kwezi"):
+        st.markdown("\n".join(f"- {x}" for x in MONTH_TASKS))
     st.markdown(
         '<div class="eco"><b>Inama z\'icumbi ryita ku bidukikije</b><br>'
         "Koresha amazi make · Zimya amatara iyo ntawe uyakeneye · Koresha isabune n'imiti by'isuku bidahumanya · "
@@ -483,61 +618,56 @@ with tabs["Isuku"]:
         unsafe_allow_html=True,
     )
 
-# ---------- Abakozi (nyiri icumbi gusa) ----------
-if OWNER:
-    with tabs["Abakozi"]:
-        st.subheader("Konti z'abakozi")
-        flash = st.session_state.pop("flash_staff", None)
-        if flash:
-            (st.success if flash[0] == "ok" else st.error)(flash[1])
-        st.markdown("**Fungura konti nshya**")
-        st.text_input("Izina ryo kwinjira (inyuguti nto n'imibare)", key="new_user")
-        st.text_input("Ijambo ry'ibanga (nibura inyuguti 6)", key="new_pw")
-        c1, c2 = st.columns(2)
-        c1.button("Tegura ijambo ry'ibanga", on_click=gen_pw, width="stretch")
-        c2.button("Fungura konti", type="primary", on_click=create_staff, width="stretch")
-        users = load_users()
-        if not users.empty:
-            st.markdown("**Abakozi bariho**")
-            st.dataframe(users[[U_NAME, U_ON, U_DATE]], hide_index=True, width="stretch")
-            who = st.selectbox("Hitamo umukozi", users[U_NAME].tolist(), key="manage_user")
-            st.text_input("Ijambo ry'ibanga rishya", key="reset_pw")
-            st.button("Hindura ijambo ry'ibanga", on_click=reset_pw, width="stretch")
-            is_on = users.loc[users[U_NAME] == who, U_ON].iloc[0] == "yego"
-            st.button("Hagarika konti" if is_on else "Subiza konti", on_click=toggle_user, width="stretch")
+# =====================================================================
+# ABAKOZI (nyiri icumbi gusa)
+# =====================================================================
+elif PAGE == "Abakozi":
+    head("Konti z'abakozi")
+    show_flash("flash_staff")
+    st.markdown("**Fungura konti nshya**")
+    st.text_input("Izina ryo kwinjira (inyuguti nto n'imibare)", key="new_user", icon=":material/person_add:")
+    st.text_input("Ijambo ry'ibanga (nibura inyuguti 6)", key="new_pw", icon=":material/key:")
+    c1, c2 = st.columns(2)
+    c1.button("Tegura ijambo ry'ibanga", on_click=gen_pw, width="stretch")
+    c2.button("Fungura konti", type="primary", on_click=create_staff, width="stretch")
+    users = load_users()
+    if not users.empty:
+        st.divider()
+        st.markdown("**Abakozi bariho**")
+        st.dataframe(users[[U_NAME, U_ON, U_DATE]], hide_index=True, width="stretch")
+        who = st.selectbox("Hitamo umukozi", users[U_NAME].tolist(), key="manage_user")
+        st.text_input("Ijambo ry'ibanga rishya", key="reset_pw")
+        st.button("Hindura ijambo ry'ibanga", on_click=reset_pw, width="stretch")
+        is_on = users.loc[users[U_NAME] == who, U_ON].iloc[0] == "yego"
+        st.button("Hagarika konti" if is_on else "Subiza konti", on_click=toggle_user, width="stretch")
 
-# ---------- Konti yanjye (abakozi) ----------
-if not OWNER:
-    with tabs["Konti"]:
-        st.subheader("Konti yanjye")
-        st.write(f"Winjiye nka: **{st.session_state.user}**")
-        flash = st.session_state.pop("flash_me", None)
-        if flash:
-            (st.success if flash[0] == "ok" else st.error)(flash[1])
-        st.text_input("Ijambo ry'ibanga risanzweho", type="password", key="cur_pw")
-        st.text_input("Ijambo ry'ibanga rishya", type="password", key="my_pw")
-        st.text_input("Subiramo ijambo ry'ibanga rishya", type="password", key="my_pw2")
-        st.button("Hindura ijambo ry'ibanga", type="primary", on_click=change_own_pw, width="stretch")
+# =====================================================================
+# KONTI YANJYE (abakozi)
+# =====================================================================
+elif PAGE == "Konti":
+    head("Konti yanjye")
+    st.write(f"Winjiye nka: **{st.session_state.user}**")
+    show_flash("flash_me")
+    st.text_input("Ijambo ry'ibanga risanzweho", type="password", key="cur_pw")
+    st.text_input("Ijambo ry'ibanga rishya", type="password", key="my_pw")
+    st.text_input("Subiramo ijambo ry'ibanga rishya", type="password", key="my_pw2")
+    st.button("Hindura ijambo ry'ibanga", type="primary", on_click=change_own_pw, width="stretch")
 
-# ---------- Gukosora (nyiri icumbi gusa) ----------
-if OWNER:
-    with tabs["Gukosora"]:
-        st.subheader("Gusiba inyandiko yanditse nabi")
-        if df.empty:
-            st.info("Nta nyandiko zihari.")
-        else:
-            last = df.tail(30).iloc[::-1]
-            options = {
-                f"{r['Itariki']} · {r['Izina']} · {fmt(r['Igiciro cyose'])}": i for i, r in last.iterrows()
-            }
-            pick = st.selectbox("Hitamo inyandiko", list(options))
-            ok = st.checkbox("Nemeza ko nshaka kuyisiba")
-            if st.button("Siba", disabled=not ok, width="stretch"):
-                delete(options[pick])
-                st.session_state.flash = ("ok", "Inyandiko yasibwe.")
-                st.rerun()
-
-st.divider()
-if st.button("Sohoka", width="stretch"):
-    st.session_state.clear()
-    st.rerun()
+# =====================================================================
+# GUKOSORA (nyiri icumbi gusa)
+# =====================================================================
+elif PAGE == "Gukosora":
+    head("Gusiba inyandiko yanditse nabi")
+    show_flash("flash")
+    df = load()
+    if df.empty:
+        st.info("Nta nyandiko zihari.")
+    else:
+        last = df.tail(30).iloc[::-1]
+        options = {f"{r['Itariki']} · {r['Izina']} · {fmt(r['Igiciro cyose'])}": i for i, r in last.iterrows()}
+        pick = st.selectbox("Hitamo inyandiko", list(options))
+        ok = st.checkbox("Nemeza ko nshaka kuyisiba")
+        if st.button("Siba", disabled=not ok, width="stretch", icon=":material/delete:"):
+            delete(options[pick])
+            st.session_state.flash = ("ok", "Inyandiko yasibwe.")
+            st.rerun()

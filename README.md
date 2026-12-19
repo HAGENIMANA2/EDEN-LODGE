@@ -3,6 +3,7 @@
 A simple Kinyarwanda app for New Eden Lodge (Nyamagabe, Rwanda), built with Python and Streamlit.
 
 **What it does**
+- Phone-friendly home screen with big buttons, today's summary and a date in Kinyarwanda
 - Records each guest: name, room, nights, unit price (FRW) and total price
 - Shows daily, weekly and monthly revenue with a chart (owner only)
 - Welcome and goodbye messages in Kinyarwanda, sendable through WhatsApp
@@ -38,3 +39,8 @@ Open the app link in Chrome, tap the menu (three dots), then **Add to Home scree
 ## Notes
 - Kinyarwanda text was drafted by an AI. Please ask a fluent speaker to check the wording before guests see it.
 - Revenue is counted on the date entered for each guest (today by default).
+
+## Using it on an Android phone
+1. Open the app link in Chrome.
+2. Tap the menu (three dots), then **Add to Home screen** (or **Install app** if Chrome offers it).
+3. Open it from the green icon like any other app. Log in with your own username and password.
