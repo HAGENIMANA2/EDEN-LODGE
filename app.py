@@ -63,16 +63,32 @@ def today():
 USE_SHEETS = secret("gcp_service_account") is not None and secret("sheet_id") is not None
 
 
+PEM_BEGIN, PEM_END = "-----BEGIN PRIVATE KEY-----", "-----END PRIVATE KEY-----"
+
+
+def clean_key(key):
+    """Repair a private key whose line breaks or spacing were damaged when pasted."""
+    body = str(key).replace("\\n", "\n").replace(PEM_BEGIN, "").replace(PEM_END, "")
+    body = "".join(body.split()).strip("\"'")
+    lines = [body[i : i + 64] for i in range(0, len(body), 64)]
+    return PEM_BEGIN + "\n" + "\n".join(lines) + "\n" + PEM_END + "\n"
+
+
+def _creds():
+    from google.oauth2.service_account import Credentials
+
+    info = dict(st.secrets["gcp_service_account"])
+    info["private_key"] = clean_key(info["private_key"])
+    return Credentials.from_service_account_info(
+        info, scopes=["https://www.googleapis.com/auth/spreadsheets"]
+    )
+
+
 @st.cache_resource
 def get_ws(name, cols):
     import gspread
-    from google.oauth2.service_account import Credentials
 
-    creds = Credentials.from_service_account_info(
-        dict(st.secrets["gcp_service_account"]),
-        scopes=["https://www.googleapis.com/auth/spreadsheets"],
-    )
-    sh = gspread.authorize(creds).open_by_key(st.secrets["sheet_id"])
+    sh = gspread.authorize(_creds()).open_by_key(st.secrets["sheet_id"])
     try:
         ws = sh.worksheet(name)
     except gspread.WorksheetNotFound:
@@ -154,6 +170,30 @@ def check_pw(pw, stored):
     except ValueError:
         return False
 
+
+# ---------- Kugenzura urufunguzo rwa Google ----------
+if USE_SHEETS and not st.session_state.get("creds_ok"):
+    try:
+        _creds()
+        st.session_state.creds_ok = True
+    except Exception:
+        raw = str(st.secrets["gcp_service_account"].get("private_key", ""))
+        body = "".join(raw.replace("\\n", "\n").replace(PEM_BEGIN, "").replace(PEM_END, "").split())
+        banner()
+        st.error(
+            "Urufunguzo rwa Google (private_key) muri Secrets ntirusomeka. "
+            "Subiramo gukoporora dosiye yose ya secrets.toml muri Secrets, hanyuma Reboot app."
+        )
+        st.code(
+            f"Diagnostics (no secret shown):\n"
+            f"private_key length: {len(raw)}\n"
+            f"starts with BEGIN line: {raw.strip().startswith(PEM_BEGIN)}\n"
+            f"ends with END line: {raw.strip().endswith(PEM_END)}\n"
+            f"key body characters: {len(body)} (a normal key has about 1600)\n"
+            f"real line breaks: {raw.count(chr(10))}",
+            language=None,
+        )
+        st.stop()
 
 # ---------- Kwinjira (izina n'ijambo ry'ibanga) ----------
 OWNER_USER, OWNER_PASS = secret("owner_username"), secret("owner_password")
