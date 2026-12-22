@@ -824,9 +824,9 @@ elif PAGE == "Isuku":
     with st.expander("Buri kwezi"):
         st.markdown("\n".join(f"- {x}" for x in MONTH_TASKS))
     st.markdown(
-        '<div class="eco"><b>Inama z\'icumbi ryita ku bidukikije</b><br>'
+        '<div class="eco"><b>Inama z\'icumbi rya New Eden Lodge</b><br>'
         "Koresha amazi make · Zimya amatara iyo ntawe uyakeneye · Koresha isabune n'imiti by'isuku bidahumanya · "
-        "Tandukanya imyanda ibora n'itabora · Bwira abashyitsi gukoresha amatawo inshuro nyinshi.</div>",
+        "Tandukanya imyanda ibora n'itabora · Bwira abashyitsi kutavanaho umwenda wa Matola.</div>",
         unsafe_allow_html=True,
     )
 
