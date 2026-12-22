@@ -1,6 +1,8 @@
 .streamlit/secrets.toml
 data_demo.csv
 users_demo.csv
+demo_*.csv
 __pycache__/
 *.pyc
 .venv/
+*.code-workspace

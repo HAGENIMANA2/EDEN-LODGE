@@ -1,4 +1,5 @@
 """New Eden Lodge - Porogaramu yo gucunga icumbi (Streamlit, Ikinyarwanda)."""
+import base64
 import hashlib
 import hmac
 import os
@@ -27,9 +28,31 @@ USERS_FILE = "users_demo.csv"
 U_NAME, U_HASH, U_ON, U_DATE = "Izina ryo kwinjira", "Ijambo ry'ibanga (rihishwe)", "Rikora", "Ryaremwe"
 USER_COLS = [U_NAME, U_HASH, U_ON, U_DATE]
 USER_RE = re.compile(r"^[a-z0-9._-]{3,20}$")
+ITEMS_T = ("Ibikoresho", ["Igikoresho", "Icyiciro", "Igipimo", "Ntarengwa"])
+MOVES_T = ("Ingendo_Ububiko", ["Itariki", "Igikoresho", "Ubwoko", "Umubare", "Icyitonderwa", "Uwabyanditse"])
+EXP_T = ("Amafaranga_Yasohotse", ["Itariki", "Icyiciro", "Ibisobanuro", "Amafaranga", "Uwabyanditse"])
+STOCK_CATS = ["Isuku n'ubwiherero", "Amashuka n'ibyumba", "Ingufu n'amatara"]
+EXP_CATS = ["Imishahara", "Ifunguro ry'abakozi", "Ibyaguzwe mu bubiko", "Ibitateganyijwe"]
+STOCK_IN, STOCK_OUT = "Kwinjira", "Gusohoka"
+STARTER_ITEMS = [
+    ("Isabune", STOCK_CATS[0], "igice", 10),
+    ("Impapuro z'isuku", STOCK_CATS[0], "umuzingo", 20),
+    ("Ifu yo kumesa", STOCK_CATS[0], "kg", 2),
+    ("Amatawo", STOCK_CATS[1], "igice", 5),
+    ("Amashuka", STOCK_CATS[1], "igice", 5),
+    ("Gaz", STOCK_CATS[2], "icupa", 1),
+    ("Amakara", STOCK_CATS[2], "kg", 20),
+    ("Amatara (ampule)", STOCK_CATS[2], "igice", 3),
+]
 DAYS = ["Kuwa mbere", "Kuwa kabiri", "Kuwa gatatu", "Kuwa kane", "Kuwa gatanu", "Kuwa gatandatu", "Ku cyumweru"]
 MONTHS = ["Mutarama", "Gashyantare", "Werurwe", "Mata", "Gicurasi", "Kamena",
           "Nyakanga", "Kanama", "Nzeri", "Ukwakira", "Ugushyingo", "Ukuboza"]
+
+# ---------- IMIPFUNGANYO Y'UMUTWE (header) - hindura hano ----------
+HEADER_ICON = "🌿"                                         # emoji imbere y'izina; ushobora kuyisiba ukayireka ubusa ""
+HEADER_TITLE = "New Eden Lodge"                            # umutwe munini
+HEADER_TAGLINE = "Nyamagabe · Icumbi ryita ku bidukikije"  # umurongo muto munsi y'umutwe
+# Ifoto: shyira dosiye "header.jpg" (cyangwa .png, .webp) muri folder "assets" iri iruhande rwa app.py
 
 st.markdown(
     """<style>
@@ -39,6 +62,8 @@ input, textarea {font-size: 16px !important;}
 .banner {background: linear-gradient(135deg, #1B5E20, #4C9A5B); color: #fff; padding: 18px 20px;
          border-radius: 18px; margin-bottom: 14px; box-shadow: 0 4px 14px rgba(27,94,32,.25);}
 .banner h1 {margin: 0; font-size: 1.55rem; color: #fff; padding: 0;}
+.banner.has-img {min-height: 180px; display: flex; flex-direction: column; justify-content: flex-end; background-size: cover; background-position: center;}
+.banner.has-img h1, .banner.has-img p, .banner.has-img .hi {text-shadow: 0 1px 6px rgba(0,0,0,.55);}
 .banner p {margin: 3px 0 0; opacity: .95; font-size: .95rem;}
 .banner .hi {margin-top: 10px; font-size: 1.05rem; font-weight: 600;}
 .stats {display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 6px 0 14px;}
@@ -73,10 +98,31 @@ def fmt(n):
     return f"{int(n):,}".replace(",", " ") + " FRW"
 
 
+@st.cache_data
+def header_image_uri():
+    folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
+    for ext, mime in (("jpg", "image/jpeg"), ("jpeg", "image/jpeg"), ("png", "image/png"), ("webp", "image/webp")):
+        path = os.path.join(folder, f"header.{ext}")
+        if os.path.exists(path):
+            with open(path, "rb") as f:
+                return f"data:{mime};base64," + base64.b64encode(f.read()).decode()
+    return None
+
+
 def banner(greeting=None):
     hi = f'<div class="hi">{greeting}</div>' if greeting else ""
+    icon = f"{HEADER_ICON} " if HEADER_ICON else ""
+    uri = header_image_uri()
+    if uri:
+        style = (
+            ' style="background-image: linear-gradient(rgba(15,55,25,.35), rgba(15,55,25,.78)), '
+            f"url('{uri}');\""
+        )
+        cls = "banner has-img"
+    else:
+        style, cls = "", "banner"
     st.markdown(
-        f'<div class="banner"><h1>🌿 New Eden Lodge</h1><p>Nyamagabe · Icumbi ryita ku bidukikije</p>{hi}</div>',
+        f'<div class="{cls}"{style}><h1>{icon}{HEADER_TITLE}</h1><p>{HEADER_TAGLINE}</p>{hi}</div>',
         unsafe_allow_html=True,
     )
 
@@ -166,6 +212,75 @@ def delete(pos):
     else:
         df = pd.read_csv(LOCAL_FILE)
         df.drop(index=pos).to_csv(LOCAL_FILE, index=False)
+
+
+def t_file(t):
+    return f"demo_{t[0]}.csv"
+
+
+def t_load(t):
+    name, cols = t
+    if USE_SHEETS:
+        df = pd.DataFrame(get_ws(name, tuple(cols)).get_all_records(), columns=cols)
+    elif os.path.exists(t_file(t)):
+        df = pd.read_csv(t_file(t))
+    else:
+        df = pd.DataFrame(columns=cols)
+    if not df.empty:
+        if "Itariki" in cols:
+            df["Itariki"] = pd.to_datetime(df["Itariki"], errors="coerce").dt.date
+        for c in ("Umubare", "Ntarengwa", "Amafaranga"):
+            if c in cols:
+                df[c] = pd.to_numeric(df[c], errors="coerce").fillna(0)
+        if "Amafaranga" in cols:
+            df["Amafaranga"] = df["Amafaranga"].astype(int)
+    return df
+
+
+def t_add(t, row):
+    name, cols = t
+    if USE_SHEETS:
+        get_ws(name, tuple(cols)).append_row(row, value_input_option="RAW")
+    else:
+        pd.DataFrame([row], columns=cols).to_csv(t_file(t), mode="a", header=not os.path.exists(t_file(t)), index=False)
+
+
+def t_delete(t, pos):
+    name, cols = t
+    if USE_SHEETS:
+        get_ws(name, tuple(cols)).delete_rows(pos + 2)
+    else:
+        pd.read_csv(t_file(t)).drop(index=pos).to_csv(t_file(t), index=False)
+
+
+def qty(x):
+    return f"{float(x):g}"
+
+
+def stock_levels():
+    items, mv = t_load(ITEMS_T), t_load(MOVES_T)
+    if items.empty:
+        return items.assign(Hasigaye=pd.Series(dtype=float), **{"Hafi gushira": pd.Series(dtype=bool)})
+    if mv.empty:
+        ins = outs = pd.Series(dtype=float)
+    else:
+        ins = mv[mv["Ubwoko"] == STOCK_IN].groupby("Igikoresho")["Umubare"].sum()
+        outs = mv[mv["Ubwoko"] == STOCK_OUT].groupby("Igikoresho")["Umubare"].sum()
+    items["Hasigaye"] = items["Igikoresho"].map(ins).fillna(0) - items["Igikoresho"].map(outs).fillna(0)
+    items["Hafi gushira"] = items["Hasigaye"] <= items["Ntarengwa"]
+    return items
+
+
+def period_sums(frame, col, d):
+    """Total of `col` for the day, the week (Monday-Sunday) and the month of date d."""
+    if frame.empty:
+        return 0, 0, 0
+    wk_start = d - timedelta(days=d.weekday())
+    wk_end = wk_start + timedelta(days=6)
+    day = frame.loc[frame["Itariki"] == d, col].sum()
+    week = frame.loc[(frame["Itariki"] >= wk_start) & (frame["Itariki"] <= wk_end), col].sum()
+    month = frame.loc[frame["Itariki"].apply(lambda x: x.year == d.year and x.month == d.month), col].sum()
+    return int(day), int(week), int(month)
 
 
 def load_users():
@@ -283,7 +398,7 @@ ROLE_NAME = st.session_state.user
 
 # ---------- Kujya ku yindi paji ----------
 ALLOWED = ["Andika", "Abashyitsi", "Ubutumwa", "Isuku"] + (
-    ["Amafaranga", "Abakozi", "Gukosora"] if OWNER else ["Konti"]
+    ["Amafaranga", "Ububiko", "Ibyasohotse", "Abakozi", "Gukosora"] if OWNER else ["Konti"]
 )
 PAGE = st.session_state.get("page", "home")
 if PAGE not in ALLOWED:
@@ -312,6 +427,20 @@ st.session_state.setdefault("unit", ROOMS[first_room])
 st.session_state.setdefault("nights", 1)
 st.session_state.setdefault("name", "")
 st.session_state.setdefault("when", today())
+st.session_state.setdefault("mv_type", STOCK_IN)
+st.session_state.setdefault("mv_qty", 1.0)
+st.session_state.setdefault("mv_cost", 0)
+st.session_state.setdefault("mv_note", "")
+st.session_state.setdefault("mv_date", today())
+st.session_state.setdefault("ex_date", today())
+st.session_state.setdefault("ex_amt", 0)
+st.session_state.setdefault("ex_desc", "")
+st.session_state.setdefault("it_unit", "igice")
+st.session_state.setdefault("it_min", 0.0)
+st.session_state.setdefault("it_name", "")
+st.session_state.setdefault("stock_view", "Urutonde")
+st.session_state.setdefault("exp_view", "Andika")
+st.session_state.setdefault("rev_view", "Iminsi 7")
 
 
 def on_room():
@@ -397,6 +526,70 @@ def change_own_pw():
         st.session_state.flash_me = ("err", "Ijambo ry'ibanga risanzweho si ryo.")
 
 
+def add_item():
+    name = st.session_state.it_name.strip()
+    items = t_load(ITEMS_T)
+    if not name:
+        st.session_state.flash_stock = ("err", "Andika izina ry'igikoresho.")
+    elif (items["Igikoresho"].astype(str).str.lower() == name.lower()).any():
+        st.session_state.flash_stock = ("err", "Icyo gikoresho gisanzwe gihari.")
+    else:
+        unit = st.session_state.it_unit.strip() or "igice"
+        t_add(ITEMS_T, [name, st.session_state.it_cat, unit, float(st.session_state.it_min)])
+        st.session_state.flash_stock = ("ok", f"Igikoresho cyongeweho: {name}.")
+        st.session_state.it_name = ""
+
+
+def seed_items():
+    items = t_load(ITEMS_T)
+    have = set(items["Igikoresho"].astype(str).str.lower()) if not items.empty else set()
+    n = 0
+    for name, cat, unit, low in STARTER_ITEMS:
+        if name.lower() not in have:
+            t_add(ITEMS_T, [name, cat, unit, float(low)])
+            n += 1
+    st.session_state.flash_stock = ("ok", f"Hongeweho ibikoresho {n}. Ushobora kubisiba cyangwa kongeraho ibindi.")
+
+
+def save_move():
+    item, kind, amount = st.session_state.get("mv_item"), st.session_state.mv_type, float(st.session_state.mv_qty)
+    if not item:
+        st.session_state.flash_stock = ("err", "Hitamo igikoresho.")
+        return
+    if amount <= 0:
+        st.session_state.flash_stock = ("err", "Umubare ugomba kurenza 0.")
+        return
+    levels = stock_levels()
+    have = float(levels.loc[levels["Igikoresho"] == item, "Hasigaye"].iloc[0])
+    if kind == STOCK_OUT and amount > have:
+        st.session_state.flash_stock = ("err", f"Mu bubiko hasigaye {qty(have)} gusa.")
+        return
+    when = st.session_state.mv_date.isoformat()
+    t_add(MOVES_T, [when, item, kind, amount, st.session_state.mv_note.strip(), ROLE_NAME])
+    msg = f"Byanditswe: {item} · {kind} · {qty(amount)}"
+    cost = int(st.session_state.mv_cost)
+    if kind == STOCK_IN and cost > 0:
+        t_add(EXP_T, [when, "Ibyaguzwe mu bubiko", f"{item} x{qty(amount)}", cost, ROLE_NAME])
+        msg += f" · ayasohotse {fmt(cost)} yanditswe"
+    st.session_state.flash_stock = ("ok", msg)
+    st.session_state.mv_qty = 1.0
+    st.session_state.mv_cost = 0
+    st.session_state.mv_note = ""
+
+
+def save_expense():
+    amount = int(st.session_state.ex_amt)
+    if amount <= 0:
+        st.session_state.flash_exp = ("err", "Andika amafaranga arenze 0.")
+        return
+    cat = st.session_state.ex_cat
+    desc = st.session_state.ex_desc.strip() or cat
+    t_add(EXP_T, [st.session_state.ex_date.isoformat(), cat, desc, amount, ROLE_NAME])
+    st.session_state.flash_exp = ("ok", f"Byanditswe: {cat} · {fmt(amount)}")
+    st.session_state.ex_amt = 0
+    st.session_state.ex_desc = ""
+
+
 def logout():
     st.session_state.clear()
 
@@ -459,7 +652,19 @@ if PAGE == "home":
         rev_today = df.loc[df["Itariki"] == t, "Igiciro cyose"].sum()
         rev_month = df.loc[df["Itariki"].apply(lambda x: x.year == t.year and x.month == t.month), "Igiciro cyose"].sum()
     if OWNER:
-        stat_cards([("Uyu munsi", fmt(rev_today)), ("Abashyitsi uyu munsi", str(n_today)), ("Uku kwezi", fmt(rev_month))])
+        exp_month = period_sums(t_load(EXP_T), "Amafaranga", t)[2]
+        stat_cards([
+            ("Uyu munsi", fmt(rev_today)),
+            ("Abashyitsi uyu munsi", str(n_today)),
+            ("Uku kwezi", fmt(rev_month)),
+            ("Inyungu uku kwezi", fmt(rev_month - exp_month)),
+        ])
+        levels = stock_levels()
+        low = levels[levels["Hafi gushira"]] if not levels.empty else levels
+        if not low.empty:
+            names = ", ".join(f"{r.Igikoresho} ({qty(r.Hasigaye)} {r.Igipimo})" for r in low.head(5).itertuples())
+            st.warning(f"Bigiye gushira mu bubiko: {names}")
+            st.button("Reba ububiko", icon=":material/inventory_2:", on_click=go, args=("Ububiko",), key="low_stock_btn")
     else:
         stat_cards([("Abanditswe uyu munsi", str(n_today))])
 
@@ -470,7 +675,14 @@ if PAGE == "home":
         ("Isuku", "Isuku", "cleaning_services"),
     ]
     if OWNER:
-        tiles = [tiles[0], ("Amafaranga", "Amafaranga", "payments")] + tiles[1:] + [
+        tiles = [
+            ("Andika umushyitsi", "Andika", "add_circle"),
+            ("Amafaranga", "Amafaranga", "payments"),
+            ("Abashyitsi", "Abashyitsi", "groups"),
+            ("Ububiko", "Ububiko", "inventory_2"),
+            ("Ibyasohotse", "Ibyasohotse", "receipt_long"),
+            ("Ubutumwa", "Ubutumwa", "chat"),
+            ("Isuku", "Isuku", "cleaning_services"),
             ("Abakozi", "Abakozi", "manage_accounts"),
             ("Gukosora", "Gukosora", "delete"),
         ]
@@ -515,23 +727,24 @@ elif PAGE == "Andika":
 # AMAFARANGA (nyiri icumbi gusa)
 # =====================================================================
 elif PAGE == "Amafaranga":
-    head("Amafaranga yinjiye")
+    head("Amafaranga yinjiye n'ayasohotse")
     df = load()
+    ex = t_load(EXP_T)
     d = st.date_input("Hitamo itariki", value=today(), key="rev_date")
+    rev, exp = period_sums(df, "Igiciro cyose", d), period_sums(ex, "Amafaranga", d)
+    names3 = ["Uwo munsi", "Icyumweru", "Ukwezi"]
+    st.markdown("**Amafaranga yinjiye**")
+    stat_cards(list(zip(names3, map(fmt, rev))))
+    st.markdown("**Amafaranga yasohotse**")
+    stat_cards(list(zip(names3, map(fmt, exp))))
+    st.markdown("**Inyungu (yinjiye - yasohotse)**")
+    stat_cards(list(zip(names3, (fmt(r - e) for r, e in zip(rev, exp)))))
     if df.empty:
         st.info("Nta mashyitsi aratangira kwandikwa.")
     else:
-        wk_start = d - timedelta(days=d.weekday())
-        wk_end = wk_start + timedelta(days=6)
         in_day = df["Itariki"] == d
-        in_week = (df["Itariki"] >= wk_start) & (df["Itariki"] <= wk_end)
         in_month = df["Itariki"].apply(lambda x: x.year == d.year and x.month == d.month)
-        stat_cards([
-            ("Uwo munsi", fmt(df.loc[in_day, "Igiciro cyose"].sum())),
-            ("Icyumweru", fmt(df.loc[in_week, "Igiciro cyose"].sum())),
-            ("Ukwezi", fmt(df.loc[in_month, "Igiciro cyose"].sum())),
-        ])
-        view = st.segmented_control("Reba", ["Iminsi 7", "Ukwezi kose", "Ibyumba"], default="Iminsi 7", key="rev_view") or "Iminsi 7"
+        view = st.segmented_control("Reba", ["Iminsi 7", "Ukwezi kose", "Ibyumba"], key="rev_view") or "Iminsi 7"
         if view == "Ibyumba":
             sub = df.loc[in_month]
             if sub.empty:
@@ -656,6 +869,109 @@ elif PAGE == "Konti":
 # =====================================================================
 # GUKOSORA (nyiri icumbi gusa)
 # =====================================================================
+elif PAGE == "Ububiko":
+    head("Ububiko")
+    show_flash("flash_stock")
+    levels = stock_levels()
+    section = st.segmented_control("Igikorwa", ["Urutonde", "Ibinjiye/Ibisohotse", "Igikoresho gishya"], key="stock_view") or "Urutonde"
+    if section == "Urutonde":
+        if levels.empty:
+            st.info("Nta bikoresho biri mu bubiko. Ongeraho igikoresho, cyangwa ukoreshe urutonde rw'ibanze.")
+            st.button("Shyiraho urutonde rw'ibanze", on_click=seed_items, width="stretch", icon=":material/playlist_add:")
+        else:
+            low = levels[levels["Hafi gushira"]]
+            if not low.empty:
+                st.warning("Bigiye gushira: " + ", ".join(f"{r.Igikoresho} ({qty(r.Hasigaye)} {r.Igipimo})" for r in low.itertuples()))
+            view = levels.copy()
+            view["Hasigaye"] = view.apply(lambda r: f"{qty(r['Hasigaye'])} {r['Igipimo']}", axis=1)
+            view["Ntarengwa"] = view["Ntarengwa"].map(qty)
+            view["Imiterere"] = view["Hafi gushira"].map({True: "Hafi gushira", False: "Ni byiza"})
+            st.dataframe(view[["Igikoresho", "Icyiciro", "Hasigaye", "Ntarengwa", "Imiterere"]], hide_index=True, width="stretch")
+            mv = t_load(MOVES_T)
+            if not mv.empty:
+                st.markdown("**Ibyakozwe vuba**")
+                st.dataframe(mv.tail(10).iloc[::-1][["Itariki", "Igikoresho", "Ubwoko", "Umubare", "Icyitonderwa"]], hide_index=True, width="stretch")
+            with st.expander("Gusiba igikoresho"):
+                pick = st.selectbox("Hitamo igikoresho", levels["Igikoresho"].tolist(), key="del_item")
+                ok = st.checkbox("Nemeza ko nshaka kugisiba", key="del_item_ok")
+                if st.button("Siba igikoresho", disabled=not ok, width="stretch", icon=":material/delete:"):
+                    t_delete(ITEMS_T, levels.index[levels["Igikoresho"] == pick][0])
+                    st.session_state.flash_stock = ("ok", f"{pick} cyasibwe.")
+                    st.rerun()
+    elif section == "Ibinjiye/Ibisohotse":
+        if levels.empty:
+            st.info("Banza wongere ibikoresho mu \"Urutonde\" cyangwa \"Igikoresho gishya\".")
+        else:
+            st.selectbox(
+                "Igikoresho",
+                levels["Igikoresho"].tolist(),
+                key="mv_item",
+                format_func=lambda n: f"{n} · hasigaye {qty(levels.loc[levels['Igikoresho'] == n, 'Hasigaye'].iloc[0])} {levels.loc[levels['Igikoresho'] == n, 'Igipimo'].iloc[0]}",
+            )
+            st.radio("Ni iki cyabaye?", [STOCK_IN, STOCK_OUT], key="mv_type", horizontal=True)
+            st.number_input("Umubare", min_value=0.0, step=1.0, format="%g", key="mv_qty")
+            if st.session_state.mv_type == STOCK_IN:
+                st.number_input("Amafaranga yishyuwe (FRW, si ngombwa)", min_value=0, step=500, key="mv_cost",
+                                help="Niba wujuje, azahita yandikwa mu mafaranga yasohotse.")
+            st.text_input("Icyitonderwa (si ngombwa)", key="mv_note")
+            st.date_input("Itariki", key="mv_date")
+            st.button("Bika", type="primary", width="stretch", on_click=save_move, icon=":material/check_circle:")
+    else:
+        st.text_input("Izina ry'igikoresho", key="it_name", placeholder="Urugero: Isabune")
+        st.selectbox("Icyiciro", STOCK_CATS, key="it_cat")
+        c1, c2 = st.columns(2)
+        c1.text_input("Igipimo", key="it_unit", help="Urugero: igice, kg, icupa, umuzingo")
+        c2.number_input("Gihe cyo kuburira (ntarengwa)", min_value=0.0, step=1.0, format="%g", key="it_min",
+                        help="Iyo hasigaye uyu mubare cyangwa munsi yawo, porogaramu iraburira.")
+        st.button("Ongeraho igikoresho", type="primary", width="stretch", on_click=add_item, icon=":material/add:")
+
+elif PAGE == "Ibyasohotse":
+    head("Amafaranga yasohotse")
+    show_flash("flash_exp")
+    ex = t_load(EXP_T)
+    section = st.segmented_control("Igikorwa", ["Andika", "Raporo"], key="exp_view") or "Andika"
+    if section == "Andika":
+        st.selectbox("Icyiciro", EXP_CATS, key="ex_cat")
+        st.text_input("Ibisobanuro (si ngombwa)", key="ex_desc", placeholder="Urugero: umushahara wa Mutoni")
+        st.number_input("Amafaranga (FRW)", min_value=0, step=500, key="ex_amt")
+        st.date_input("Itariki", key="ex_date")
+        st.button("Bika", type="primary", width="stretch", on_click=save_expense, icon=":material/check_circle:")
+        if not ex.empty:
+            st.markdown("**Ayaheruka kwandikwa**")
+            recent = ex.tail(15).iloc[::-1][["Itariki", "Icyiciro", "Ibisobanuro", "Amafaranga"]].copy()
+            recent["Amafaranga"] = recent["Amafaranga"].apply(fmt)
+            st.dataframe(recent, hide_index=True, width="stretch")
+            with st.expander("Gusiba inyandiko yanditse nabi"):
+                last = ex.tail(30).iloc[::-1]
+                options = {f"{r['Itariki']} · {r['Icyiciro']} · {fmt(r['Amafaranga'])}": i for i, r in last.iterrows()}
+                pick = st.selectbox("Hitamo inyandiko", list(options), key="del_exp")
+                ok = st.checkbox("Nemeza ko nshaka kuyisiba", key="del_exp_ok")
+                if st.button("Siba", disabled=not ok, width="stretch", icon=":material/delete:", key="del_exp_btn"):
+                    t_delete(EXP_T, options[pick])
+                    st.session_state.flash_exp = ("ok", "Inyandiko yasibwe.")
+                    st.rerun()
+    else:
+        d = st.date_input("Hitamo itariki", value=today(), key="exp_date_rep")
+        day, week, month = period_sums(ex, "Amafaranga", d)
+        stat_cards([("Uwo munsi", fmt(day)), ("Icyumweru", fmt(week)), ("Ukwezi", fmt(month))])
+        if ex.empty:
+            st.info("Nta mafaranga yasohotse aratangira kwandikwa.")
+        else:
+            in_month = ex["Itariki"].apply(lambda x: x.year == d.year and x.month == d.month)
+            sub = ex.loc[in_month]
+            if sub.empty:
+                st.info("Nta mafaranga yasohotse muri uku kwezi.")
+            else:
+                st.markdown("**Ukwezi: ukurikije icyiciro**")
+                by_cat = sub.groupby("Icyiciro")["Amafaranga"].sum().sort_values(ascending=False)
+                st.bar_chart(by_cat, color="#C77D2E")
+                table = by_cat.reset_index()
+                table["Ijanisha"] = (table["Amafaranga"] / table["Amafaranga"].sum() * 100).round().astype(int).astype(str) + "%"
+                table["Amafaranga"] = table["Amafaranga"].apply(fmt)
+                st.dataframe(table, hide_index=True, width="stretch")
+            st.download_button("Kuramo amakuru yose (CSV)", ex.to_csv(index=False).encode("utf-8"),
+                               file_name="new-eden-lodge-expenses.csv", mime="text/csv", width="stretch", icon=":material/download:")
+
 elif PAGE == "Gukosora":
     head("Gusiba inyandiko yanditse nabi")
     show_flash("flash")

@@ -7,6 +7,8 @@ A simple Kinyarwanda app for New Eden Lodge (Nyamagabe, Rwanda), built with Pyth
 - Records each guest: name, room, nights, unit price (FRW) and total price
 - Shows daily, weekly and monthly revenue with a chart (owner only)
 - Welcome and goodbye messages in Kinyarwanda, sendable through WhatsApp
+- Stock (owner only): items by category (cleaning and toiletries, linen and room items, fuel and utilities), stock in/out with the quantity left, and low-stock alerts on the home screen
+- Expenses (owner only): salaries, staff meals, stock purchases and unplanned expenses, with a monthly report by category; revenue minus expenses shows as profit
 - Daily, weekly and monthly cleaning schedule for rooms and surroundings, with eco-friendly tips
 - Owner (admin) login from Secrets; each staff member has their own username and password, created by the owner in the **Abakozi** tab (passwords are stored hashed in the Google Sheet tab "Abakozi"). Staff can record guests and change their own password; only the owner sees revenue, manages staff and deletes entries
 - Rooms: 5,000 / 7,000 / 10,000 FRW (change them in `ROOMS` in `app.py`)
@@ -44,3 +46,6 @@ Open the app link in Chrome, tap the menu (three dots), then **Add to Home scree
 1. Open the app link in Chrome.
 2. Tap the menu (three dots), then **Add to Home screen** (or **Install app** if Chrome offers it).
 3. Open it from the green icon like any other app. Log in with your own username and password.
+
+## Google Sheet tabs created automatically
+Abashyitsi (guests), Abakozi (staff accounts), Ibikoresho (stock items), Ingendo_Ububiko (stock in/out), Amafaranga_Yasohotse (expenses).
