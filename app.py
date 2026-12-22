@@ -35,11 +35,10 @@ STOCK_CATS = ["Isuku n'ubwiherero", "Amashuka n'ibyumba", "Ingufu n'amatara"]
 EXP_CATS = ["Imishahara", "Ifunguro ry'abakozi", "Ibyaguzwe mu bubiko", "Ibitateganyijwe"]
 STOCK_IN, STOCK_OUT = "Kwinjira", "Gusohoka"
 STARTER_ITEMS = [
-    ("Isabune", STOCK_CATS[0], "igice", 10),
-    ("Impapuro z'isuku", STOCK_CATS[0], "umuzingo", 20),
-    ("Ifu yo kumesa", STOCK_CATS[0], "kg", 2),
-    ("Amatawo", STOCK_CATS[1], "igice", 5),
-    ("Amashuka", STOCK_CATS[1], "igice", 5),
+    ("Isabune", STOCK_CATS[0], "soap", 10),
+    ("Impapuro z'isuku", STOCK_CATS[0], "papier hyigienique", 20),
+    ("Ifu yo kumesa", STOCK_CATS[0], "kg", 5),
+    ("Amashuka", STOCK_CATS[1], "", 5),
     ("Gaz", STOCK_CATS[2], "icupa", 1),
     ("Amakara", STOCK_CATS[2], "kg", 20),
     ("Amatara (ampule)", STOCK_CATS[2], "igice", 3),
